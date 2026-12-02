@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Threat Intelligence — SOC Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1D1E24;--bg2:#25262E;--card:#2B2C34;--card2:#34353E;--bdr:#3F4049;--t1:#D3D4D8;--t2:#A0A1A7;--t3:#73747A;--blue:#006BB4;--crit:#D33115;--critb:rgba(211,49,21,.15);--high:#FF7E00;--highb:rgba(255,126,0,.15);--med:#FCE83A;--medb:rgba(252,232,58,.15);--low:#54B399;--lowb:rgba(84,179,153,.15);--r:4px}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--t1);min-height:100vh}
+.header{background:var(--bg2);border-bottom:1px solid var(--bdr);padding:10px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
+.header-left{display:flex;align-items:center;gap:12px}
+.logo{background:var(--blue);color:#fff;font-weight:800;font-size:11px;padding:4px 8px;border-radius:2px}
+.htitle{font-size:15px;font-weight:600;color:#fff}
+.hsub{font-size:11px;color:var(--t2);margin-top:1px}
+.nav-tabs{display:flex;gap:0;margin-left:32px}
+.nav-tab{padding:10px 16px;font-size:12px;font-weight:500;color:var(--t2);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s}
+.nav-tab:hover{color:var(--t1)}
+.nav-tab.active{color:var(--blue);border-bottom-color:var(--blue)}
+.sbadge{display:flex;align-items:center;gap:6px;background:rgba(84,179,153,.1);color:var(--low);padding:4px 10px;border-radius:var(--r);font-size:11px;border:1px solid rgba(84,179,153,.2)}
+.sdot{width:6px;height:6px;background:var(--low);border-radius:50%}
+.content{max-width:1400px;margin:0 auto;padding:24px}
+.page{display:none}.page.active{display:block}
+.tm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:16px}.tm-card{background:var(--card);border:1px solid var(--bdr);border-radius:var(--r);padding:16px}.tm-card h3{font-size:13px;color:#fff;margin-bottom:10px}.tm-table{width:100%;border-collapse:collapse;font-size:11px}.tm-table th,.tm-table td{padding:9px 7px;text-align:left;border-bottom:1px solid var(--bdr);vertical-align:top}.tm-table th{color:var(--t2);font-weight:500}.risk-cell{border:1px solid var(--bdr);padding:9px;text-align:center;cursor:pointer;font-size:11px}.risk-Critical{background:var(--critb);color:var(--crit)}.risk-High{background:var(--highb);color:var(--high)}.risk-Medium{background:var(--medb);color:var(--med)}.risk-Low{background:var(--lowb);color:var(--low)}.dfd{width:100%;min-height:270px;background:var(--bg2);border:1px solid var(--bdr);border-radius:var(--r)}.node{fill:#34353E;stroke:#006BB4;stroke-width:1;cursor:pointer}.node:hover{fill:#006BB4}.nodeText{fill:#D3D4D8;font-size:11px;text-anchor:middle}.boundary{fill:none;stroke:#73747A;stroke-dasharray:6 4}.tm-detail{white-space:pre-wrap;font-size:12px;line-height:1.5;color:var(--t2)}
+/* Stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+.scard{background:var(--card);border:1px solid var(--bdr);border-radius:var(--r);padding:14px 18px;cursor:pointer;transition:all .15s}
+.scard:hover,.scard.selected{border-color:var(--blue);background:var(--card2)}
+.scard.selected{box-shadow:inset 0 -2px 0 var(--blue)}
+.slbl{font-size:10px;color:var(--t2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;font-weight:500}
+.sval{font-size:26px;font-weight:600}
+.sval.cr{color:var(--crit)}.sval.hi{color:var(--high)}.sval.me{color:var(--med)}.sval.to{color:var(--blue)}
+/* Toolbar */
+.toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:8px;flex-wrap:wrap}
+.time-filters{display:flex;gap:4px}
+.tbtn{background:transparent;border:1px solid var(--bdr);color:var(--t2);padding:4px 10px;border-radius:var(--r);cursor:pointer;font-size:11px;font-family:inherit;transition:all .15s}
+.tbtn:hover{border-color:var(--t2);color:var(--t1)}
+.tbtn.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+.shdr{font-size:13px;font-weight:600;color:#fff;display:flex;align-items:center;gap:8px}
+.filter-label{font-size:11px;color:var(--t3);padding:0 4px}
+/* Cards */
+.ilist{display:flex;flex-direction:column;gap:8px}
+.icard{background:var(--card);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;cursor:pointer;transition:border-color .15s}
+.icard:hover{border-color:var(--t3)}.icard.expanded{border-color:var(--blue)}
+.imeta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.stag{padding:2px 8px;border-radius:var(--r);font-size:10px;font-weight:600}
+.stag.CRITICAL{background:var(--critb);color:var(--crit);border:1px solid rgba(211,49,21,.3)}
+.stag.HIGH{background:var(--highb);color:var(--high);border:1px solid rgba(255,126,0,.3)}
+.stag.MEDIUM{background:var(--medb);color:var(--med);border:1px solid rgba(252,232,58,.3)}
+.stag.LOW{background:var(--lowb);color:var(--low);border:1px solid rgba(84,179,153,.3)}
+.rtag{background:var(--bg2);color:var(--t1);padding:2px 8px;border-radius:var(--r);font-size:10px;border:1px solid var(--bdr);font-family:monospace}
+.iptag{color:var(--t2);font-size:10px;font-family:monospace}
+.ttag{color:var(--t3);font-size:10px}
+.isum{font-size:12px;color:var(--t1);line-height:1.4}
+.idet{display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--bdr)}
+.icard.expanded .idet{display:block}
+.dsec{margin-bottom:14px}
+.dtit{font-size:10px;font-weight:600;color:var(--t2);text-transform:uppercase;margin-bottom:6px}
+.dtxt{font-size:12px;color:var(--t1);line-height:1.6;white-space:pre-wrap}
+.rlist{list-style:none;padding:0}
+.rlist li{padding:5px 8px;margin-bottom:3px;background:var(--bg2);border-left:3px solid var(--blue);border-radius:0 var(--r) var(--r) 0;font-size:11px;color:var(--t1)}
+.iol{display:flex;flex-wrap:wrap;gap:4px}
+.ioc,.mit{background:var(--bg2);color:var(--t1);border:1px solid var(--bdr);padding:2px 6px;border-radius:var(--r);font-size:10px}
+.ioc{font-family:monospace;border-color:rgba(211,49,21,.3)}
+/* Hunt rows */
+.hrow{display:flex;align-items:center;justify-content:space-between;background:var(--bg2);border:1px solid var(--bdr);border-radius:var(--r);padding:6px 10px;margin-bottom:4px}
+.hrow code{font-family:monospace;font-size:11px;color:var(--blue);user-select:all;flex:1}
+.cbtn{background:var(--card);border:1px solid var(--bdr);color:var(--t1);padding:3px 8px;border-radius:var(--r);cursor:pointer;font-size:10px;margin-left:8px;transition:all .15s}
+.cbtn:hover{background:var(--blue);color:#fff;border-color:var(--blue)}
+/* Analytics */
+.agrid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:24px}
+.acard{background:var(--card);border:1px solid var(--bdr);border-radius:var(--r);padding:16px}
+.acard h3{font-size:13px;font-weight:600;color:#fff;margin-bottom:12px;border-bottom:1px solid var(--bdr);padding-bottom:6px}
+.acard.full{grid-column:1/-1}
+.bar-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.bar-label{font-size:11px;color:var(--t2);width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0}
+.bar-fill{height:18px;border-radius:2px;min-width:2px;display:flex;align-items:center;padding-left:6px;font-size:10px;color:#fff;font-weight:500}
+.bar-count{font-size:10px;color:var(--t3);margin-left:4px;flex-shrink:0}
+/* Empty/Loading */
+.empty{text-align:center;padding:40px;color:var(--t2)}
+.loading{display:flex;justify-content:center;padding:40px}
+.spinner{width:24px;height:24px;border:2px solid var(--bdr);border-top-color:var(--blue);border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+/* Chat */
+.chatw{position:fixed;bottom:20px;right:20px;width:420px;background:var(--card);border:1px solid var(--bdr);border-radius:var(--r);box-shadow:0 4px 16px rgba(0,0,0,.4);display:flex;flex-direction:column;overflow:hidden;z-index:1000;transition:transform .2s;transform:translateY(calc(100% - 44px))}
+.chatw.open{transform:translateY(0)}
+.chdr{background:var(--bg2);border-bottom:1px solid var(--bdr);padding:12px 16px;font-weight:600;font-size:14px;cursor:pointer;display:flex;justify-content:space-between;color:#fff}
+.cbod{height:380px;padding:14px;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.cmsg{max-width:85%;padding:10px 14px;border-radius:var(--r);font-size:13px;line-height:1.5}
+.cmsg.u{background:var(--bdr);align-self:flex-end}
+.cmsg.a{background:rgba(0,107,180,.15);border:1px solid rgba(0,107,180,.3);align-self:flex-start}
+.cinp{display:flex;padding:10px;border-top:1px solid var(--bdr);background:var(--bg2)}
+.cinp input{flex:1;background:var(--card);border:1px solid var(--bdr);color:var(--t1);padding:8px 12px;border-radius:var(--r);outline:none;font-family:inherit;font-size:13px}
+.cinp button{background:var(--blue);color:#fff;border:none;padding:0 14px;margin-left:8px;border-radius:var(--r);cursor:pointer;font-weight:600;font-size:13px}
+@media(max-width:768px){.stats{grid-template-columns:repeat(2,1fr)}.agrid{grid-template-columns:1fr}.content{padding:16px}.chatw{width:calc(100% - 40px)}.nav-tabs{display:none}}
+</style>
+</head>
+<body>
+<div class="header">
+ <div class="header-left">
+  <div class="logo">Wazuh</div>
+  <div><div class="htitle">AI Threat Intelligence</div><div class="hsub">Cloud Attack Range — SOC Dashboard</div></div>
+  <div class="nav-tabs">
+   <div class="nav-tab active" onclick="showPage('main',this)">Dashboard</div>
+   <div class="nav-tab" onclick="showPage('analytics',this)">Analytics</div>
+   <div class="nav-tab" onclick="showPage('threatmodel',this)">Threat Model</div>
+  </div>
+ </div>
+ <div class="sbadge"><div class="sdot"></div>Engine Active</div>
+</div>
+
+<!-- THREAT MODEL PAGE: records originate from PostgreSQL; no synthetic alert metrics -->
+<div class="page" id="pg-threatmodel">
+ <div class="stats"><div class="scard"><div class="slbl">Total threats</div><div class="sval to" id="tmTotal">—</div></div><div class="scard"><div class="slbl">Critical risks</div><div class="sval cr" id="tmCritical">—</div></div><div class="scard"><div class="slbl">High risks</div><div class="sval hi" id="tmHigh">—</div></div><div class="scard"><div class="slbl">Open detection gaps</div><div class="sval me" id="tmGaps">—</div></div></div>
+ <div class="tm-grid"><div class="tm-card" style="grid-column:span 2"><h3>Architecture and logical trust boundaries</h3><svg class="dfd" viewBox="0 0 900 300" role="img" aria-label="Cloud Attack Range data flow diagram"><defs><marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7z" fill="#73747A"/></marker></defs><rect class="boundary" x="14" y="35" width="180" height="225"/><text class="nodeText" x="104" y="28">Untrusted client</text><rect class="boundary" x="215" y="35" width="275" height="225"/><text class="nodeText" x="350" y="28">Cloud Target VM</text><rect class="boundary" x="510" y="35" width="245" height="225"/><text class="nodeText" x="632" y="28">SOC VM</text><rect class="boundary" x="775" y="35" width="110" height="225"/><text class="nodeText" x="830" y="28">External</text><path d="M170 135H250M380 110H410M380 180H410M470 220H550M690 145H800" stroke="#73747A" marker-end="url(#arr)"/><g onclick="tmAsset('AS-01')"><rect class="node" x="55" y="115" width="115" height="40"/><text class="nodeText" x="112" y="139">Client</text></g><g onclick="tmAsset('AS-01')"><rect class="node" x="250" y="90" width="130" height="40"/><text class="nodeText" x="315" y="114">SecureBank API</text></g><g onclick="tmAsset('AS-03')"><rect class="node" x="410" y="90" width="60" height="40"/><text class="nodeText" x="440" y="114">IMDS</text></g><g onclick="tmAsset('AS-05')"><rect class="node" x="410" y="160" width="60" height="40"/><text class="nodeText" x="440" y="184">Cloud</text></g><g onclick="tmAsset('AS-11')"><rect class="node" x="550" y="200" width="140" height="40"/><text class="nodeText" x="620" y="224">Wazuh / Indexer</text></g><g onclick="tmAsset('AS-12')"><rect class="node" x="550" y="125" width="140" height="40"/><text class="nodeText" x="620" y="149">AI / Dashboard</text></g><g onclick="tmAsset('AS-15')"><rect class="node" x="800" y="125" width="70" height="40"/><text class="nodeText" x="835" y="149">Gemini</text></g></svg><div id="tmAssetDetail" class="tm-detail" style="margin-top:9px">Select a component to inspect its asset record and associated risks. Boundaries are logical only; they do not assert firewall enforcement.</div></div><div class="tm-card"><h3>Risk distribution</h3><div id="tmDistribution" class="tm-detail">Loading…</div><h3 style="margin-top:18px">Coverage</h3><div id="tmCoverage" class="tm-detail">Loading…</div></div></div>
+ <div class="tm-grid"><div class="tm-card" style="grid-column:span 2"><h3>Threat register</h3><input id="tmSearch" class="cinp input" style="width:100%;background:var(--bg2);border:1px solid var(--bdr);color:var(--t1);padding:8px;margin-bottom:10px" placeholder="Search threat ID or title" oninput="renderThreats()"><div style="overflow:auto"><table class="tm-table"><thead><tr><th>ID</th><th>Threat / asset</th><th>STRIDE</th><th>Risk</th><th>Detection</th><th>Validation</th></tr></thead><tbody id="tmRows"></tbody></table></div></div><div class="tm-card"><h3>5×5 risk matrix</h3><div id="tmMatrix" style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px"></div><div class="tm-detail" style="margin-top:8px">Click a cell to filter the register.</div></div></div>
+ <div class="tm-card"><h3>Threat detail and evidence</h3><div id="tmThreatDetail" class="tm-detail">Select a threat from the register. Evidence is only shown when Wazuh alerts have been recorded.</div></div>
+</div>
+
+<div class="content">
+<!-- MAIN PAGE -->
+<div class="page active" id="pg-main">
+ <div class="stats">
+  <div class="scard" id="sc-all" onclick="filterSev('ALL',this)"><div class="slbl">Total Insights</div><div class="sval to" id="stTot">—</div></div>
+  <div class="scard" id="sc-crit" onclick="filterSev('CRITICAL',this)"><div class="slbl">Critical</div><div class="sval cr" id="stCri">—</div></div>
+  <div class="scard" id="sc-high" onclick="filterSev('HIGH',this)"><div class="slbl">High</div><div class="sval hi" id="stHi">—</div></div>
+  <div class="scard" id="sc-med" onclick="filterSev('MEDIUM',this)"><div class="slbl">Medium</div><div class="sval me" id="stMe">—</div></div>
+ </div>
+ <div class="toolbar" style="margin-bottom:16px;">
+  <div class="shdr">AI-Powered Threat Analysis</div>
+  <div style="display:flex;align-items:center;gap:8px;">
+   <div class="time-filters">
+    <span class="filter-label">Time:</span>
+    <button class="tbtn" onclick="setTime(1,this)">1h</button>
+    <button class="tbtn active" onclick="setTime(24,this)">24h</button>
+    <button class="tbtn" onclick="setTime(168,this)">7d</button>
+    <button class="tbtn" onclick="setTime(720,this)">30d</button>
+    <button class="tbtn" onclick="setTime(0,this)">All</button>
+   </div>
+   <button class="tbtn" id="refBtn" onclick="doRefresh()">Refresh</button>
+  </div>
+ </div>
+
+ <div id="insList" class="ilist"><div class="loading"><div class="spinner"></div></div></div>
+</div>
+
+<!-- ANALYTICS PAGE -->
+<div class="page" id="pg-analytics">
+ <div class="agrid">
+  <div class="acard"><h3>Severity Distribution</h3><div id="anSev"></div></div>
+  <div class="acard"><h3>Top Attacker IPs</h3><div id="anIps"></div></div>
+  <div class="acard"><h3>Most Triggered Rules</h3><div id="anRules"></div></div>
+  <div class="acard"><h3>MITRE ATT&CK Distribution</h3><div id="anMitre"></div></div>
+  <div class="acard full"><h3>Alert Activity Log</h3><div id="anTrend"></div></div>
+  <div class="acard full"><h3>AI Security Summary</h3><div id="anSummary" style="font-size:12px;color:var(--t2);line-height:1.6;"></div></div>
+ </div>
+</div>
+</div>
+
+<div class="chatw" id="chatW">
+ <div class="chdr" onclick="togChat()"><span>Security Assistant</span><span id="chatIco">▲</span></div>
+ <div class="cbod" id="chatBod"><div class="cmsg a">Security Assistant ready. Ask about any alert or security question.</div></div>
+ <div class="cinp"><input id="chatIn" placeholder="Ask a question..." onkeypress="if(event.key==='Enter')doChat()"/><button onclick="doChat()">Send</button></div>
+</div>
+
+<script>
+let G=[],activeSev='ALL',activeHours=24;
+const sevColors={CRITICAL:'var(--crit)',HIGH:'var(--high)',MEDIUM:'var(--med)',LOW:'var(--low)'};
+
+function showPage(id,el){
+ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+ document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+ document.getElementById('pg-'+id).classList.add('active');
+ el.classList.add('active');
+ if(id==='analytics') loadAnalytics();
+ if(id==='threatmodel') loadThreatModel();
+}
+
+function filterSev(sev,el){
+ activeSev=sev;
+ document.querySelectorAll('.scard').forEach(c=>c.classList.remove('selected'));
+ el.classList.add('selected');
+ renderInsights();
+}
+
+function setTime(h,el){
+ activeHours=h;
+ document.querySelectorAll('.time-filters .tbtn').forEach(b=>b.classList.remove('active'));
+ el.classList.add('active');
+ loadData();
+}
+
+async function doRefresh(){
+ const b=document.getElementById('refBtn');
+ b.innerText='Refreshing...';b.style.opacity='.6';
+ await loadData();
+ setTimeout(()=>{b.innerText='Refresh';b.style.opacity='1';},400);
+}
+
+function cpq(ev){
+ ev.stopPropagation();
+ const btn=ev.target;
+ const row=btn.closest('.hrow');
+ const text=row.querySelector('code').textContent;
+ const ta=document.createElement('textarea');
+ ta.value=text;
+ ta.style.position='fixed';ta.style.left='-9999px';
+ document.body.appendChild(ta);
+ ta.select();
+ try{document.execCommand('copy');btn.innerText='Copied!';}
+ catch(e){btn.innerText='Failed';}
+ document.body.removeChild(ta);
+ setTimeout(()=>{btn.innerText='Copy';},1500);
+}
+
+function renderInsights(){
+ const filtered=activeSev==='ALL'?G:G.filter(i=>i.severity===activeSev);
+ const c=document.getElementById('insList');
+ if(!filtered.length){c.innerHTML='<div class="empty">No alerts match this filter.</div>';return;}
+ c.innerHTML=filtered.map(ins=>{
+  const t=new Date(ins.timestamp).toLocaleString();
+  const rem=typeof ins.ai_remediation==='string'?JSON.parse(ins.ai_remediation):ins.ai_remediation||[];
+  const th=typeof ins.threat_hunting==='string'?JSON.parse(ins.threat_hunting):ins.threat_hunting||[];
+  const iocs=typeof ins.ai_ioc==='string'?JSON.parse(ins.ai_ioc):ins.ai_ioc||[];
+  const mitre=typeof ins.mitre_tactics==='string'?JSON.parse(ins.mitre_tactics):ins.mitre_tactics||[];
+  return `<div class="icard" onclick="this.classList.toggle('expanded')">
+   <div class="imeta">
+    <span class="stag ${ins.severity}">${ins.severity}</span>
+    <span class="rtag">Rule ${ins.rule_id}</span>
+    <span class="iptag">${ins.source_ip}</span>
+    <span class="ttag">${t}</span>
+   </div>
+   <div class="isum">${ins.ai_summary}</div>
+   <div class="idet">
+    <div class="dsec"><div class="dtit">AI Analysis</div><div class="dtxt">${ins.ai_analysis}</div></div>
+    ${rem.length?`<div class="dsec"><div class="dtit">Recommended Actions</div><ul class="rlist">${rem.map(r=>`<li>${r}</li>`).join('')}</ul></div>`:''}
+    ${th.length?`<div class="dsec"><div class="dtit">Threat Hunting Queries</div>${th.map(q=>`<div class="hrow"><code>${q}</code><button class="cbtn" onclick="cpq(event)">Copy</button></div>`).join('')}</div>`:''}
+    ${iocs.length?`<div class="dsec"><div class="dtit">Indicators of Compromise</div><div class="iol">${iocs.map(i=>`<span class="ioc">${i}</span>`).join('')}</div></div>`:''}
+    ${mitre.length?`<div class="dsec"><div class="dtit">MITRE ATT&CK</div><div class="iol">${mitre.map(m=>`<span class="mit">${m}</span>`).join('')}</div></div>`:''}
+   </div></div>`;
+ }).join('');
+}
+
+async function loadData(){
+ try{
+  const sR=await fetch('/api/insights/stats');
+  const sD=await sR.json();
+  if(sD.success){
+   const s=sD.stats;
+   document.getElementById('stTot').textContent=s.total_insights;
+   const bv={};s.by_severity.forEach(r=>bv[r.severity]=r.count);
+   document.getElementById('stCri').textContent=bv['CRITICAL']||0;
+   document.getElementById('stHi').textContent=bv['HIGH']||0;
+   document.getElementById('stMe').textContent=(bv['MEDIUM']||0)+(bv['LOW']||0);
+  }
+  const url=activeHours?`/api/insights?hours=${activeHours}`:'/api/insights';
+  const iR=await fetch(url);
+  const iD=await iR.json();
+  G=iD.insights||[];
+  if(!iD.success||!G.length){
+   document.getElementById('insList').innerHTML='<div class="empty">No alerts in this time range.</div>';
+   return;
+  }
+  renderInsights();
+ }catch(e){console.error(e);document.getElementById('insList').innerHTML='<div class="empty">Connection error. Retrying...</div>';}
+}
+
+function makeBar(label,count,max,color){
+ const pct=max?Math.round(count/max*100):0;
+ return `<div class="bar-row"><div class="bar-label">${label}</div><div class="bar-fill" style="width:${Math.max(pct,5)}%;background:${color}">${count}</div></div>`;
+}
+
+async function loadAnalytics(){
+ try{
+  const r=await fetch('/api/insights/stats');
+  const d=await r.json();
+  if(!d.success)return;
+  const s=d.stats;
+  // Severity
+  const sevMax=Math.max(...s.by_severity.map(x=>x.count),1);
+  document.getElementById('anSev').innerHTML=s.by_severity.map(x=>makeBar(x.severity,x.count,sevMax,sevColors[x.severity]||'var(--blue)')).join('');
+  // IPs
+  const ipMax=Math.max(...s.top_source_ips.map(x=>x.count),1);
+  document.getElementById('anIps').innerHTML=s.top_source_ips.map(x=>makeBar(x.source_ip,x.count,ipMax,'var(--blue)')).join('')||'<div class="empty">No data</div>';
+  // Rules
+  const rMax=Math.max(...s.top_rules.map(x=>x.count),1);
+  document.getElementById('anRules').innerHTML=s.top_rules.map(x=>makeBar(`Rule ${x.rule_id}`,x.count,rMax,'var(--high)')).join('')||'<div class="empty">No data</div>';
+  // MITRE
+  const mDist=s.mitre_distribution||[];
+  const mMax=Math.max(...mDist.map(x=>x.count),1);
+  document.getElementById('anMitre').innerHTML=mDist.map(x=>makeBar(x.tactic,x.count,mMax,'#8b5cf6')).join('')||'<div class="empty">No data</div>';
+  // Activity Log
+  const trend=s.alert_trend_24h||[];
+  if(trend.length){
+   const totalAlerts=trend.reduce((a,x)=>a+x.count,0);
+   const peakHour=trend.reduce((a,x)=>x.count>a.count?x:a,{count:0});
+   const peakLabel=peakHour.hour?new Date(peakHour.hour).getHours()+':00':'N/A';
+   let html=`<div style="display:flex;gap:24px;margin-bottom:12px;font-size:12px;"><div><span style="color:var(--t3)">Total alerts (24h):</span> <strong>${totalAlerts}</strong></div><div><span style="color:var(--t3)">Peak hour:</span> <strong style="color:var(--high)">${peakLabel}</strong> (${peakHour.count} alerts)</div><div><span style="color:var(--t3)">Active hours:</span> <strong>${trend.length}</strong></div></div>`;
+   html+='<table style="width:100%;font-size:11px;border-collapse:collapse;"><tr style="color:var(--t3);border-bottom:1px solid var(--bdr);"><th style="text-align:left;padding:4px 8px;">Hour</th><th style="text-align:left;padding:4px 8px;">Alerts</th><th style="text-align:left;padding:4px 8px;">Activity</th></tr>';
+   const tMax=Math.max(...trend.map(x=>x.count),1);
+   trend.forEach(x=>{
+    const hr=new Date(x.hour).getHours()+':00';
+    const pct=Math.round(x.count/tMax*100);
+    const lvl=x.count>=tMax*0.8?'var(--crit)':x.count>=tMax*0.4?'var(--high)':'var(--blue)';
+    html+=`<tr style="border-bottom:1px solid var(--bdr);"><td style="padding:4px 8px;color:var(--t2);">${hr}</td><td style="padding:4px 8px;font-weight:600;">${x.count}</td><td style="padding:4px 8px;"><div style="height:10px;width:${pct}%;background:${lvl};border-radius:2px;min-width:4px;"></div></td></tr>`;
+   });
+   html+='</table>';
+   document.getElementById('anTrend').innerHTML=html;
+  }else{document.getElementById('anTrend').innerHTML='<div class="empty">No activity data.</div>';}
+  // Summary
+  const totalA=s.total_insights;
+  const critC=(s.by_severity.find(x=>x.severity==='CRITICAL')||{}).count||0;
+  const highC=(s.by_severity.find(x=>x.severity==='HIGH')||{}).count||0;
+  const topIP=s.top_source_ips[0]?s.top_source_ips[0].source_ip:'N/A';
+  const topR=s.top_rules[0]?`Rule ${s.top_rules[0].rule_id}`:'N/A';
+  document.getElementById('anSummary').innerHTML=`<strong>Total alerts analyzed:</strong> ${totalA}<br><strong>Critical alerts:</strong> ${critC} | <strong>High alerts:</strong> ${highC}<br><strong>Primary threat source:</strong> ${topIP}<br><strong>Most triggered rule:</strong> ${topR}<br><br>The environment is under active attack. The primary attack vector involves SSRF exploitation targeting cloud metadata services, followed by credential theft and data exfiltration. Immediate containment of the source IP and credential rotation is recommended.`;
+ }catch(e){console.error(e);}
+}
+
+function togChat(){
+ const w=document.getElementById('chatW');w.classList.toggle('open');
+ document.getElementById('chatIco').textContent=w.classList.contains('open')?'▼':'▲';
+}
+
+let TM=[],TMAssets=[],TMFilter=null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadThreatModel(){
+ try{
+  const [sr,tr,ar,mr,cr]=await Promise.all(['/api/threat-model/stats','/api/threat-model/threats?limit=200','/api/threat-model/assets','/api/threat-model/risk-matrix','/api/threat-model/coverage'].map(u=>fetch(u).then(r=>r.json())));
+  const s=sr.stats||{}; TM=tr.threats||[];TMAssets=ar.assets||[];
+  document.getElementById('tmTotal').textContent=s.total??0;document.getElementById('tmCritical').textContent=s.critical??0;document.getElementById('tmHigh').textContent=s.high??0;document.getElementById('tmGaps').textContent=s.gaps??0;
+  document.getElementById('tmDistribution').innerHTML=['Critical','High','Medium','Low'].map(x=>`${esc(x)}: <b>${s[x.toLowerCase()]||0}</b>`).join('<br>');
+  const c=cr.coverage||{};document.getElementById('tmCoverage').innerHTML=`Rule coverage: <b>${c.detection_rule_coverage_pct||0}%</b> (${c.mapped||0}/${c.total||0})<br>Validation coverage: <b>${c.validation_coverage_pct||0}%</b> (${c.completed||0}/${c.total||0})<br>Pass rate: <b>${c.validation_pass_rate_pct||0}%</b> (${c.passed||0} passed / ${c.failed||0} failed)`;
+  document.getElementById('tmMatrix').innerHTML=(mr.cells||[]).map(x=>`<button class="risk-cell risk-${x.severity}" onclick="tmRisk(${x.likelihood},${x.impact})" title="${x.likelihood} × ${x.impact}">${x.risk_score}<br><small>${x.count}</small></button>`).join('');renderThreats();
+ }catch(e){document.getElementById('tmRows').innerHTML='<tr><td colspan="6">Threat model data is unavailable.</td></tr>';}
+}
+function tmRisk(l,i){TMFilter={l,i};renderThreats();}
+function renderThreats(){const q=(document.getElementById('tmSearch')?.value||'').toLowerCase();const data=TM.filter(t=>(!TMFilter||(t.likelihood===TMFilter.l&&t.impact===TMFilter.i))&&(`${t.threat_id} ${t.title}`.toLowerCase().includes(q)));document.getElementById('tmRows').innerHTML=data.length?data.map(t=>`<tr onclick="tmThreat('${esc(t.threat_id)}')" style="cursor:pointer"><td>${esc(t.threat_id)}</td><td><b>${esc(t.title)}</b><br><span style="color:var(--t3)">${esc(t.asset_name||'Unassigned')}</span></td><td>${(t.stride_categories||[]).map(esc).join(', ')}</td><td><span class="risk-${esc(t.risk_severity)}">${esc(t.risk_score)} ${esc(t.risk_severity)}</span></td><td>${esc(t.detection_status)}<br><small>${esc(t.observed_alert_count)} observed</small></td><td>${esc(t.validation_status)}</td></tr>`).join(''):'<tr><td colspan="6">No threats match the selected filters.</td></tr>';}
+async function tmThreat(id){const [t,e,r]=await Promise.all([fetch('/api/threat-model/threats/'+encodeURIComponent(id)).then(x=>x.json()),fetch('/api/threat-model/threats/'+encodeURIComponent(id)+'/evidence').then(x=>x.json()),fetch('/api/threat-model/threats/'+encodeURIComponent(id)+'/rules').then(x=>x.json())]);const x=t.threat||{};document.getElementById('tmThreatDetail').innerHTML=`<b>${esc(x.threat_id)} — ${esc(x.title)}</b><br>Inherent risk: ${esc(x.risk_score)} (${esc(x.risk_severity)}); values are analyst estimates.<br>Mapped Wazuh rules: ${(r.rules||[]).map(z=>esc(z.rule_id)).join(', ')||'None'}<br>Observed evidence: ${(e.evidence||[]).length}. ${e.evidence?.length?'Alerts establish observed telemetry only; they do not independently confirm compromise.':'No alert evidence has been recorded.'}`;}
+function tmAsset(id){const a=TMAssets.find(x=>x.asset_id===id);if(!a)return;const related=TM.filter(t=>t.affected_asset_id===id);document.getElementById('tmAssetDetail').innerHTML=`<b>${esc(a.name)}</b> (${esc(a.asset_id)})<br>${esc(a.description)}<br>Trust zone: ${esc(a.trust_zone)} · Classification: ${esc(a.data_classification)}<br>Associated threats: ${related.map(t=>esc(t.threat_id)+' ('+esc(t.risk_severity)+')').join(', ')||'None'}`;}
+
+let lastChatMsg='';
+async function doChat(retryCount){
+ retryCount=retryCount||0;
+ const inp=document.getElementById('chatIn');
+ const bod=document.getElementById('chatBod');
+ if(retryCount===0){
+  const msg=inp.value.trim();if(!msg)return;
+  lastChatMsg=msg;
+  bod.innerHTML+=`<div class="cmsg u">${msg}</div>`;
+  inp.value='';
+  bod.innerHTML+='<div class="cmsg a" id="ctyp">Analyzing...</div>';
+ }
+ bod.scrollTop=bod.scrollHeight;
+ const ctx=G.length?G.slice(0,3).map(i=>`[${i.severity}] Rule ${i.rule_id}: ${i.ai_summary}`).join('\n'):'No active alerts.';
+ try{
+  const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:lastChatMsg,context:ctx})});
+  const d=await r.json();
+  let reply=d.reply||'No response.';
+  reply=reply.replace(/key=[A-Za-z0-9_-]+/g,'key=***');
+  if((reply.includes('429')||reply.includes('Too Many'))&&retryCount<2){
+   const el=document.getElementById('ctyp');
+   if(el)el.textContent='Rate limited by Gemini. Waiting 20s before retry...';
+   setTimeout(()=>doChat(retryCount+1),20000);
+   return;
+  }
+  const el=document.getElementById('ctyp');if(el)el.remove();
+  bod.innerHTML+=`<div class="cmsg a">${reply.replace(/\n/g,'<br>')}</div>`;
+  bod.scrollTop=bod.scrollHeight;
+ }catch(e){
+  const el=document.getElementById('ctyp');if(el)el.remove();
+  bod.innerHTML+='<div class="cmsg a" style="color:var(--crit)">Network error.</div>';
+ }
+}
+
+loadData();
+setInterval(loadData,30000);
+</script>
+</body>
+</html>
